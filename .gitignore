@@ -1,0 +1,25 @@
+# Environment variables & secrets
+.env
+.env.local
+.env.*
+!.env.example
+
+# n8n local data & backups
+.n8n/
+*.sqlite
+*.db
+
+# OS generated files
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# Editor / IDE files
+.vscode/
+.idea/
+.cursor/
+
+# Logs & temporary files
+*.log
+temp/
+tmp/
