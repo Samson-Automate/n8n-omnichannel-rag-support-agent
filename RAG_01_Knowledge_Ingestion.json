@@ -1,0 +1,148 @@
+{
+  "name": "RAG_01_Knowledge_Ingestion",
+  "nodes": [
+    {
+      "parameters": {
+        "formTitle": "Upload Knowledge Base",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Document Name"
+            },
+            {
+              "fieldLabel": "File",
+              "fieldType": "file",
+              "multipleFiles": false,
+              "acceptFileTypes": ".pdf, .txt, .md"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.8,
+      "position": [
+        -192,
+        -32
+      ],
+      "id": "34ed1b94-9cb2-40fc-9e44-7b07cfbafd6d",
+      "name": "On form submission",
+      "webhookId": "7b16e3a7-5f4e-4f39-b76c-9601db9820dc"
+    },
+    {
+      "parameters": {
+        "mode": "insert",
+        "tableName": {
+          "__rl": true,
+          "value": "documents",
+          "mode": "list",
+          "cachedResultName": "documents"
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreSupabase",
+      "typeVersion": 1.4,
+      "position": [
+        16,
+        -32
+      ],
+      "id": "a6b95670-a732-45c0-8705-42d733cf3854",
+      "name": "Supabase Vector Store",
+      "credentials": {
+        "supabaseApi": {
+          "id": "NIvbgPlsI7hLWsCY",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "type": "@n8n/n8n-nodes-langchain.embeddingsGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        64,
+        176
+      ],
+      "id": "9dfe9c95-833e-4366-8090-0bb1220eea9e",
+      "name": "Embeddings Google Gemini",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "pbrBt9mkxvVjbINP",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "dataType": "binary",
+        "options": {
+          "metadata": {
+            "metadataValues": [
+              {
+                "name": "source",
+                "value": "={{ $json.File.filename }}"
+              }
+            ]
+          }
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.documentDefaultDataLoader",
+      "typeVersion": 1.1,
+      "position": [
+        208,
+        160
+      ],
+      "id": "4aa87428-0bb4-4e5b-9e96-ab8503bf0b54",
+      "name": "Default Data Loader"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "On form submission": {
+      "main": [
+        [
+          {
+            "node": "Supabase Vector Store",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embeddings Google Gemini": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Supabase Vector Store",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Default Data Loader": {
+      "ai_document": [
+        [
+          {
+            "node": "Supabase Vector Store",
+            "type": "ai_document",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "caf75f5f-21cd-41af-8aff-11ad40280adb",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "06e47bd736449a12a43d39b9c4f3fbf776cd185d4b938d4dc1c97be25018c508"
+  },
+  "nodeGroups": [],
+  "id": "tRG185Y012fm53AP",
+  "tags": []
+}
