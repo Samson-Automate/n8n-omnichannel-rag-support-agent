@@ -78,6 +78,7 @@ n8n-omnichannel-rag-support-agent/
 ├── README.md
 ├── .env.example
 ├── .gitignore
+├── LICENSE
 ├── workflows/
 │   ├── RAG_01_Knowledge_Ingestion.json
 │   └── RAG_02_Support_Agent.json
