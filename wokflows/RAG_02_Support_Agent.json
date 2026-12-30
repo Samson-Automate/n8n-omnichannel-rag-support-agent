@@ -1,0 +1,376 @@
+{
+  "name": "RAG_02_Support_Agent",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "rag-support-webhook",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.3,
+      "position": [
+        -368,
+        32
+      ],
+      "id": "1c53f1a1-e97c-4084-91ae-86d17d9f7b34",
+      "name": "Webhook",
+      "webhookId": "1e2f0011-b09b-4a00-a563-68ff7e8357d5"
+    },
+    {
+      "parameters": {
+        "jsCode": "return items.map((item) => {\n  const body = item.json.body || item.json || {};\n  const channel = (body.channel || 'web').toLowerCase();\n\n  // Normalize incoming messages from Web, Telegram, or WhatsApp into one schema\n  const message =\n    body.message ||\n    body.text ||\n    body.entry?.[0]?.changes?.[0]?.value?.messages?.[0]?.text?.body ||\n    '';\n\n  const sessionId =\n    body.sessionId ||\n    body.chatId ||\n    body.from ||\n    `session-${Date.now()}`;\n\n  const userId =\n    body.userId ||\n    body.senderId ||\n    body.from ||\n    'anonymous';\n\n  return {\n    json: {\n      channel,\n      message: String(message).trim(),\n      sessionId: String(sessionId),\n      userId: String(userId),\n      timestamp: new Date().toISOString(),\n    },\n  };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -144,
+        32
+      ],
+      "id": "e35e2815-8ce6-411e-88db-d708a50dd6f6",
+      "name": "Normalize Channel Payload"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=={{ $json.message }}",
+        "options": {
+          "systemMessage": "You are an omnichannel customer support AI agent for Web, Telegram, and WhatsApp.\nAnswer strictly using the retrieved knowledge base documents.\n\nAlways call the Supabase Vector Store tool first before answering any customer question. Never rely on previous refusals from memory.\n\nRules:\n1. If the answer is not clearly found in the retrieved context, say you do not have that information and set escalate to true.\n2. If the user asks for a human agent, refund exception, billing dispute, or angry escalation, set escalate to true.\n3. Keep replies concise, polite, and channel-friendly.\n4. In \"sources\", include ONLY the exact source filenames returned in the retrieved document metadata (such as metadata.source). If no metadata filename is present, return [].\n5. Return ONLY raw valid JSON with no markdown code fences or extra text outside the JSON, using this exact structure:\n{\n  \"reply\": \"string\",\n  \"escalate\": false,\n  \"reason\": \"string\",\n  \"sources\": []\n}\n\n6. When \"escalate\" is true, always set \"sources\" to []."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        80,
+        32
+      ],
+      "id": "c2946902-5d5a-4180-89c7-e960dd5eb8c6",
+      "name": "Support RAG Agent"
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "=={{ $('Normalize Channel Payload').first().json.sessionId }}"
+      },
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.4,
+      "position": [
+        176,
+        240
+      ],
+      "id": "c0449246-31a1-4aca-94e8-48c85b5cc45c",
+      "name": "Simple Memory"
+    },
+    {
+      "parameters": {
+        "mode": "retrieve-as-tool",
+        "toolDescription": "Search company FAQs, refund policy, billing rules, and customer support documentation.",
+        "tableName": {
+          "__rl": true,
+          "value": "documents",
+          "mode": "list",
+          "cachedResultName": "documents"
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreSupabase",
+      "typeVersion": 1.4,
+      "position": [
+        352,
+        224
+      ],
+      "id": "52c749da-4fe2-47b6-b53a-21e554d50d2b",
+      "name": "Supabase Vector Store",
+      "credentials": {
+        "supabaseApi": {
+          "id": "NIvbgPlsI7hLWsCY",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "type": "@n8n/n8n-nodes-langchain.embeddingsGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        384,
+        368
+      ],
+      "id": "79d0dfd4-5cf5-4d72-a75b-32212ed12ed1",
+      "name": "Embeddings Google Gemini",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "pbrBt9mkxvVjbINP",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-2.5-pro",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        -48,
+        240
+      ],
+      "id": "b2ec0ec8-01c9-42a1-8456-7181baef53f7",
+      "name": "Google Gemini Chat Model",
+      "credentials": {
+        "googlePalmApi": {
+          "id": null,
+          "name": "",
+          "__aiGatewayManaged": true
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "return items.map((item) => {\n  const raw = item.json.output ?? item.json.text ?? item.json;\n  let parsed;\n\n  if (typeof raw === 'string') {\n    const cleaned = raw\n      .replace(/^```json\\s*/i, '')\n      .replace(/^```\\s*/i, '')\n      .replace(/\\s*```$/i, '')\n      .trim();\n    parsed = JSON.parse(cleaned);\n  } else {\n    parsed = raw;\n  }\n\n  const escalate = Boolean(parsed.escalate);\n  const sources = escalate\n    ? []\n    : Array.isArray(parsed.sources)\n      ? parsed.sources\n      : [];\n\n  return {\n    json: {\n      reply: String(parsed.reply ?? ''),\n      escalate,\n      reason: String(parsed.reason ?? ''),\n      sources,\n    },\n  };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        432,
+        32
+      ],
+      "id": "8be4403c-b25c-47e1-9cc1-ad65d6dede85",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "76fea0bd-e81a-46b3-a525-2315572ad56c",
+              "leftValue": "={{ $json.escalate }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        656,
+        32
+      ],
+      "id": "7fbc2d74-7852-4654-8878-acf6b1610a7f",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "sendTo": "samsonpatras33@gmail.com",
+        "subject": "=[ESCALATION] {{ $('Normalize Channel Payload').item.json.channel }} - User {{ $('Normalize Channel Payload').item.json.userId }}",
+        "emailType": "text",
+        "message": "=Escalation Triggered! Channel: {{ $('Normalize Channel Payload').item.json.channel }} User ID: {{ $('Normalize Channel Payload').item.json.userId }} Session ID: {{ $('Normalize Channel Payload').item.json.sessionId }} Customer Message: {{ $('Normalize Channel Payload').item.json.message }} Reason: {{ $('Code in JavaScript').item.json.reason }} Bot Reply: {{ $('Code in JavaScript').item.json.reply }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.3,
+      "position": [
+        880,
+        -64
+      ],
+      "id": "df843f60-d104-4353-ab9f-93b4603804e7",
+      "name": "Send Escalation Email",
+      "webhookId": "2072c421-9ef2-479e-b1ca-f3d8460e8fa5",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "0VQaC0K9jsqmMd73",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $('Code in JavaScript').item.json }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1056,
+        -64
+      ],
+      "id": "19beb303-5906-47ad-a441-0a21a693b977",
+      "name": "Respond Escalation Webhook"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        880,
+        128
+      ],
+      "id": "a0195485-3bea-4dc7-934e-e3da4f523387",
+      "name": "Respond Support Webhook"
+    }
+  ],
+  "pinData": {
+    "Webhook": [
+      {
+        "json": {
+          "channel": "web",
+          "sessionId": "user-102",
+          "userId": "cust-101",
+          "message": "Do you offer student discounts?"
+        }
+      }
+    ]
+  },
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Normalize Channel Payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Channel Payload": {
+      "main": [
+        [
+          {
+            "node": "Support RAG Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Simple Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "Support RAG Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Supabase Vector Store": {
+      "ai_tool": [
+        [
+          {
+            "node": "Support RAG Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embeddings Google Gemini": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Supabase Vector Store",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Support RAG Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Support RAG Agent": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Send Escalation Email",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond Support Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Escalation Email": {
+      "main": [
+        [
+          {
+            "node": "Respond Escalation Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "7542e753-bd3a-44d5-8256-822fc3836134",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "06e47bd736449a12a43d39b9c4f3fbf776cd185d4b938d4dc1c97be25018c508"
+  },
+  "nodeGroups": [],
+  "id": "ukMn6bWUaGGxEC5C",
+  "tags": []
+}
